@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cut2DXF</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23e5484d'/%3E%3Cpath d='M9 23 23 9M9 9l6 6m2 2 6 6' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --text: #16181d; --muted: #646b78; --line: #e3e6eb;
+  --accent: #e5484d; --accent-ink: #ffffff; --accent-soft: #fdecec; --cut: #16181d; --open: #e5484d;
+  --warn-bg: #fff6e0; --warn-ink: #7a5300; --canvas: #ffffff; --grid: #eef0f3; --focus: #3b82f6;
+  --radius: 12px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1115; --panel: #171a20; --text: #e8eaee; --muted: #9aa1ad; --line: #2a2f38;
+    --accent: #ff6369; --accent-ink: #160406; --accent-soft: #3a1a1c; --cut: #e8eaee; --open: #ff6369;
+    --warn-bg: #3a2e10; --warn-ink: #f5d28a; --canvas: #12151a; --grid: #1d2129;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1115; --panel: #171a20; --text: #e8eaee; --muted: #9aa1ad; --line: #2a2f38;
+  --accent: #ff6369; --accent-ink: #160406; --accent-soft: #3a1a1c; --cut: #e8eaee; --open: #ff6369;
+  --warn-bg: #3a2e10; --warn-ink: #f5d28a; --canvas: #12151a; --grid: #1d2129;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--line); background: var(--panel); }
+header h1 { font-size: 18px; margin: 0; letter-spacing: -0.01em; }
+header .sub { color: var(--muted); font-size: 13px; }
+header .spacer { flex: 1; }
+.logo { width: 30px; height: 30px; border-radius: 8px; background: var(--accent); display: grid; place-items: center; }
+main { display: grid; grid-template-columns: 300px 1fr; min-height: calc(100% - 60px); }
+aside { background: var(--panel); border-right: 1px solid var(--line); padding: 16px; overflow: auto; }
+aside h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 18px 0 8px; font-weight: 600; }
+aside h2:first-child { margin-top: 0; }
+.field { margin-bottom: 12px; }
+.field label, .row label { display: block; font-size: 13px; margin-bottom: 4px; }
+.field .hint { color: var(--muted); font-size: 12px; margin-top: 3px; }
+input[type=number], select { width: 100%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+input[type=checkbox] { accent-color: var(--accent); }
+.check { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; font-size: 13px; cursor: pointer; }
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-bottom: 10px; }
+.seg button { border: 0; background: transparent; color: var(--text); padding: 7px 4px; font: inherit; font-size: 12.5px; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.val { float: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.content { padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.drop { border: 2px dashed var(--line); border-radius: var(--radius); background: var(--panel); padding: 28px; text-align: center; cursor: pointer; transition: border-color .15s, background .15s; }
+.drop:hover, .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+.drop strong { display: block; font-size: 16px; margin-bottom: 4px; }
+.drop span { color: var(--muted); }
+.drop.small { padding: 12px 16px; display: flex; align-items: center; gap: 12px; text-align: left; }
+.drop.small strong { font-size: 14px; margin: 0; }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.stat { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; min-width: 0; }
+.stat .k { color: var(--muted); font-size: 12px; }
+.stat .v { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.warns { display: flex; flex-direction: column; gap: 6px; }
+.warn { background: var(--warn-bg); color: var(--warn-ink); padding: 8px 12px; border-radius: 8px; font-size: 13px; }
+.err { background: var(--accent-soft); color: var(--accent); padding: 10px 12px; border-radius: 8px; }
+.view { display: grid; grid-template-columns: 1fr 240px; gap: 14px; min-height: 0; }
+.preview { background: var(--canvas); border: 1px solid var(--line); border-radius: var(--radius); position: relative; min-height: 420px; overflow: hidden;
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 20px 20px; }
+.preview svg { width: 100%; height: 100%; position: absolute; inset: 0; }
+.preview .busy { position: absolute; top: 10px; right: 12px; color: var(--muted); font-size: 12px; }
+.side { display: flex; flex-direction: column; gap: 12px; }
+.btn { display: inline-flex; justify-content: center; align-items: center; gap: 8px; border: 0; border-radius: 10px; padding: 12px 14px; font: inherit; font-weight: 600; cursor: pointer; background: var(--accent); color: var(--accent-ink); width: 100%; }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); font-weight: 500; padding: 9px 12px; }
+.thumb { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px; }
+.thumb img { width: 100%; display: block; border-radius: 6px; background: repeating-conic-gradient(#ccc 0 25%, #fff 0 50%) 0 0/16px 16px; }
+.thumb .k { color: var(--muted); font-size: 12px; margin-top: 6px; }
+.note { color: var(--muted); font-size: 12px; }
+.legend { display: flex; gap: 14px; color: var(--muted); font-size: 12px; }
+.legend i { display: inline-block; width: 14px; height: 2px; vertical-align: middle; margin-right: 5px; }
+.hidden { display: none !important; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (max-width: 900px) {
+  main { grid-template-columns: 1fr; }
+  aside { border-right: 0; border-bottom: 1px solid var(--line); }
+  .view { grid-template-columns: 1fr; }
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .content { padding: 16px; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><svg width="18" height="18" viewBox="0 0 32 32"><path d="M8 24 24 8M8 8l7 7m2 2 7 7" stroke="#fff" stroke-width="3.5" stroke-linecap="round" fill="none"/></svg></div>
+  <div><h1>Cut2DXF</h1><div class="sub">PNG · JPG · PDF · SVG · DXF → DXF для лазерной резки и CAD</div></div>
+  <div class="spacer"></div>
+  <button class="btn ghost" id="theme" style="width:auto" title="Светлая/тёмная тема">Тема</button>
+</header>
+<main>
+  <aside>
+    <h2>Размер детали</h2>
+    <div class="seg" id="sizeMode">
+      <button data-v="file" class="on">Как в файле</button><button data-v="w">Ширина</button><button data-v="h">Высота</button>
+    </div>
+    <div class="field hidden" id="sizeField"><label id="sizeLabel">Ширина, мм</label><input type="number" id="sizeMm" min="0.1" step="1" value="100"></div>
+    <div class="field"><label>Доп. масштаб, ×</label><input type="number" id="scale" min="0.001" step="0.1" value="1"></div>
+    <label class="check"><input type="checkbox" id="mirror"> Зеркально по горизонтали</label>
+
+    <div id="rasterBox" class="hidden">
+      <h2>Трассировка картинки</h2>
+      <div class="field" id="dpiField"><label>DPI картинки</label><input type="number" id="dpi" min="1" step="1" placeholder="из файла">
+        <div class="hint" id="dpiHint">Нужен, только если размер «как в файле».</div></div>
+      <label class="check"><input type="checkbox" id="autoThr" checked> Автопорог</label>
+      <div class="field hidden" id="thrField"><label>Порог яркости <span class="val" id="thrV">128</span></label><input type="range" id="thr" min="1" max="254" value="128"></div>
+      <label class="check"><input type="checkbox" id="invert"> Инвертировать (деталь светлая)</label>
+      <div class="field"><label>Сглаживание <span class="val" id="smoothV">1.5</span></label><input type="range" id="smooth" min="0" max="6" step="0.5" value="1.5"></div>
+      <div class="field"><label>Размытие перед порогом <span class="val" id="blurV">1</span></label><input type="range" id="blur" min="0" max="5" step="1" value="1"></div>
+      <div class="field"><label>Мин. площадь пятна, мм²</label><input type="number" id="minArea" min="0" step="0.5" value="0.5"></div>
+    </div>
+
+    <div id="pdfBox" class="hidden">
+      <h2>PDF</h2>
+      <div class="field"><label>Страница <span class="val" id="pagesV"></span></label><input type="number" id="page" min="1" step="1" value="1"></div>
+      <div class="field"><label>Режим</label><select id="pdfMode">
+        <option value="auto">Авто: векторы, иначе картинка</option>
+        <option value="vector">Только векторы</option>
+        <option value="raster">Трассировать как картинку</option></select></div>
+    </div>
+
+    <h2>Очистка</h2>
+    <div class="field"><label>Точность, мм</label><input type="number" id="tol" min="0.005" step="0.01" value="0.05"><div class="hint">Отклонение кривых от оригинала.</div></div>
+    <div class="field"><label>Склейка концов, мм</label><input type="number" id="join" min="0" step="0.05" value="0.05"><div class="hint">Разрывы меньше этого будут закрыты.</div></div>
+    <div class="field"><label>Удалять элементы короче, мм</label><input type="number" id="minLen" min="0" step="0.5" value="0"></div>
+  </aside>
+
+  <section class="content">
+    <div class="drop" id="drop" tabindex="0">
+      <strong>Перетащите файл сюда или нажмите, чтобы выбрать</strong>
+      <span>PNG, JPG, BMP, WEBP, PDF, SVG, DXF. Файл обрабатывается прямо в браузере и никуда не отправляется.</span>
+      <input type="file" id="file" class="hidden" accept=".png,.jpg,.jpeg,.bmp,.gif,.webp,.pdf,.svg,.dxf">
+    </div>
+    <div id="error" class="err hidden"></div>
+    <div id="result" class="hidden">
+      <div class="stats">
+        <div class="stat"><div class="k">Размер, мм</div><div class="v" id="sSize">–</div></div>
+        <div class="stat"><div class="k">Контуров</div><div class="v" id="sCount">–</div></div>
+        <div class="stat"><div class="k">Длина реза, м</div><div class="v" id="sLen">–</div></div>
+        <div class="stat"><div class="k">Вершин</div><div class="v" id="sVert">–</div></div>
+      </div>
+      <div class="warns" id="warns" style="margin-top:12px"></div>
+      <div class="view" style="margin-top:12px">
+        <div class="preview" id="preview"><div class="busy hidden" id="busy">обработка…</div></div>
+        <div class="side">
+          <button class="btn" id="download" disabled>⬇ Скачать DXF</button>
+          <select id="dxfVer" aria-label="Версия DXF"><option value="R2000" selected>DXF 2000 (AC1015), рекомендуется</option><option value="R12">DXF R12, для старых станков</option></select>
+          <div class="legend"><span><i style="background:var(--cut)"></i>замкнутый</span><span><i style="background:var(--open)"></i>незамкнутый</span></div>
+          <div class="thumb hidden" id="thumbBox"><img id="thumb" alt="Исходник"><div class="k">Исходник</div></div>
+          <div class="note">Миллиметры, слой CUT, полилинии. Открывается в AutoCAD, КОМПАС, LightBurn, RDWorks, CorelDRAW, Inkscape.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>/*__PDFJS__*/</script>
+<script type="text/plain" id="pdfWorkerSrc">/*__PDFJS_WORKER__*/</script>
+<script>window.CUT2DXF_R2000 = /*__R2000__*/;</script>
+<script>/*__CORE__*/</script>
+<script>
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const C = window.Cut2DXF;
+  const RASTER = ['png', 'jpg', 'jpeg', 'bmp', 'gif', 'webp'];
+  const MAX_PIXELS = 12e6;
+  let state = { file: null, ext: '', bytes: null, img: null, imgDpi: null, pdf: null, result: null, thumbUrl: null };
+  let sizeMode = 'file';
+
+  // ---------- theme
+  try { const t = localStorage.getItem('cut2dxf-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+  $('theme').onclick = () => {
+    const cur = document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    const next = cur === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem('cut2dxf-theme', next); } catch (e) {}
+  };
+
+  // ---------- pdf.js
+  if (window.pdfjsLib) {
+    try {
+      const src = $('pdfWorkerSrc').textContent;
+      pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+    } catch (e) { console.warn(e); }
+  }
+
+  // ---------- controls
+  document.querySelectorAll('#sizeMode button').forEach(b => b.onclick = () => {
+    document.querySelectorAll('#sizeMode button').forEach(x => x.classList.toggle('on', x === b));
+    sizeMode = b.dataset.v;
+    $('sizeField').classList.toggle('hidden', sizeMode === 'file');
+    $('sizeLabel').textContent = sizeMode === 'h' ? 'Высота, мм' : 'Ширина, мм';
+    schedule();
+  });
+  $('autoThr').onchange = () => { $('thrField').classList.toggle('hidden', $('autoThr').checked); schedule(); };
+  for (const [id, out] of [['thr', 'thrV'], ['smooth', 'smoothV'], ['blur', 'blurV']])
+    $(id).addEventListener('input', () => { $(out).textContent = $(id).value; });
+  ['sizeMm', 'scale', 'mirror', 'dpi', 'thr', 'invert', 'smooth', 'blur', 'minArea', 'page', 'pdfMode', 'tol', 'join', 'minLen']
+    .forEach(id => $(id).addEventListener(id === 'thr' || id === 'smooth' || id === 'blur' ? 'input' : 'change', schedule));
+  ['sizeMm', 'scale', 'dpi', 'minArea', 'tol', 'join', 'minLen'].forEach(id => $(id).addEventListener('input', schedule));
+
+  const drop = $('drop'), fileIn = $('file');
+  drop.onclick = () => fileIn.click();
+  drop.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileIn.click(); } };
+  fileIn.onchange = () => { if (fileIn.files[0]) openFile(fileIn.files[0]); fileIn.value = ''; };
+  ['dragenter', 'dragover'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); if (ev === 'drop' || e.target === document.documentElement) drop.classList.remove('over'); }));
+  document.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) openFile(f); });
+
+  $('download').onclick = () => {
+    if (!state.result) return;
+    const text = $('dxfVer').value === 'R12' ? C.writeDxf(state.result.contours) : C.writeDxf2000(state.result.contours, window.CUT2DXF_R2000);
+    const blob = new Blob([text], { type: 'application/dxf' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = state.file.name.replace(/\.[^.]+$/, '') + '.dxf';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  };
+
+  // ---------- open file
+  async function openFile(file) {
+    const ext = (file.name.split('.').pop() || '').toLowerCase();
+    showError('');
+    if (!RASTER.includes(ext) && !['pdf', 'svg', 'dxf'].includes(ext)) { showError('Формат .' + ext + ' не поддерживается.'); return; }
+    state = { file, ext, bytes: new Uint8Array(await file.arrayBuffer()), img: null, imgDpi: null, pdf: null, result: null, thumbUrl: null };
+    drop.classList.add('small');
+    drop.querySelector('strong').textContent = file.name;
+    drop.querySelector('span').textContent = 'Нажмите или перетащите, чтобы выбрать другой файл';
+    $('rasterBox').classList.toggle('hidden', !RASTER.includes(ext) && ext !== 'pdf');
+    $('pdfBox').classList.toggle('hidden', ext !== 'pdf');
+    $('thumbBox').classList.add('hidden');
+    try {
+      if (RASTER.includes(ext)) {
+        const url = URL.createObjectURL(file);
+        state.thumbUrl = url;
+        state.img = await loadImage(url);
+        state.imgDpi = C.readDpi(state.bytes);
+        $('dpi').placeholder = state.imgDpi ? 'из файла: ' + Math.round(state.imgDpi) : 'нет в файле, 96';
+        $('thumb').src = url; $('thumbBox').classList.remove('hidden');
+      } else if (ext === 'pdf') {
+        if (!window.pdfjsLib) throw new Error('Модуль PDF не загружен.');
+        state.pdf = await pdfjsLib.getDocument({ data: state.bytes.slice(), isEvalSupported: false }).promise;
+        $('page').max = state.pdf.numPages; $('page').value = 1;
+        $('pagesV').textContent = 'из ' + state.pdf.numPages;
+        $('dpi').placeholder = '300';
+      }
+    } catch (e) { showError('Не удалось открыть файл: ' + e.message); return; }
+    updateRasterVisibility();
+    run();
+  }
+
+  function loadImage(url) {
+    return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('картинка повреждена')); im.src = url; });
+  }
+
+  function updateRasterVisibility() {
+    if (state.ext === 'pdf') $('rasterBox').classList.toggle('hidden', $('pdfMode').value === 'vector');
+    $('dpiHint').textContent = state.ext === 'pdf' ? 'Разрешение растеризации страницы.' : 'Нужен, только если размер «как в файле».';
+  }
+  $('pdfMode').addEventListener('change', updateRasterVisibility);
+
+  // ---------- run
+  let timer = null, runId = 0;
+  function schedule() { if (!state.file) return; clearTimeout(timer); timer = setTimeout(run, 200); }
+
+  function opts() {
+    const num = (id, d) => { const v = parseFloat($(id).value); return isFinite(v) ? v : d; };
+    const size = num('sizeMm', 0);
+    return {
+      widthMm: sizeMode === 'w' && size > 0 ? size : null,
+      heightMm: sizeMode === 'h' && size > 0 ? size : null,
+      scale: num('scale', 1) || 1, mirror: $('mirror').checked,
+      dpi: num('dpi', 0) || null,
+      threshold: $('autoThr').checked ? null : +$('thr').value,
+      invert: $('invert').checked, smooth: num('smooth', 1.5), blur: num('blur', 1) | 0,
+      minAreaMm2: num('minArea', 0.5),
+      page: Math.max(1, num('page', 1) | 0), pdfMode: $('pdfMode').value,
+      toleranceMm: Math.max(0.001, num('tol', 0.05)), joinMm: Math.max(0, num('join', 0.05)), minLengthMm: num('minLen', 0)
+    };
+  }
+
+  async function run() {
+    const id = ++runId, o = opts();
+    $('busy').classList.remove('hidden');
+    await new Promise(r => setTimeout(r, 0));
+    try {
+      let got;
+      if (RASTER.includes(state.ext)) got = traceImage(state.img, o.dpi || state.imgDpi || 96, o, !o.dpi && !state.imgDpi);
+      else if (state.ext === 'svg') got = C.readSvg(new TextDecoder().decode(state.bytes), o.toleranceMm);
+      else if (state.ext === 'dxf') got = C.readDxf(decodeDxf(state.bytes), o.toleranceMm);
+      else got = await readPdf(o);
+      if (id !== runId) return;
+      const res = C.finish(got.contours, got.warnings, o);
+      state.result = res;
+      render(res);
+      showError('');
+    } catch (e) {
+      console.error(e);
+      if (id === runId) { showError('Ошибка обработки: ' + e.message); state.result = null; $('download').disabled = true; }
+    } finally {
+      if (id === runId) $('busy').classList.add('hidden');
+    }
+  }
+
+  function decodeDxf(bytes) {
+    const t = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+    return t.includes('�') ? new TextDecoder('windows-1251').decode(bytes) : t;
+  }
+
+  function grayFromCanvas(cv) {
+    const ctx = cv.getContext('2d');
+    const d = ctx.getImageData(0, 0, cv.width, cv.height).data;
+    const g = new Uint8ClampedArray(cv.width * cv.height);
+    for (let i = 0, j = 0; j < g.length; i += 4, j++) {
+      const a = d[i + 3] / 255;
+      const v = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      g[j] = v * a + 255 * (1 - a); // прозрачное = белый фон
+    }
+    return g;
+  }
+
+  function traceImage(img, dpi, o, noDpi) {
+    const w0 = img.naturalWidth, h0 = img.naturalHeight;
+    let up = w0 * h0 * 4 <= MAX_PIXELS ? 2 : 1;
+    let k = up;
+    if (w0 * h0 * k * k > MAX_PIXELS) k = Math.sqrt(MAX_PIXELS / (w0 * h0));
+    const w = Math.max(1, Math.round(w0 * k)), h = Math.max(1, Math.round(h0 * k));
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    const ctx = cv.getContext('2d');
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, w, h);
+    const r = C.traceGray(grayFromCanvas(cv), w, h, {
+      pxToMm: 25.4 / dpi * (w0 / w), threshold: o.threshold, invert: o.invert,
+      blur: Math.round(o.blur * k), smooth: o.smooth * k, toleranceMm: o.toleranceMm, minAreaMm2: o.minAreaMm2
+    });
+    if (noDpi && sizeMode === 'file') r.warnings.unshift('В картинке нет DPI, принято 96 dpi. Задайте ширину детали в мм для точного размера.');
+    return r;
+  }
+
+  async function readPdf(o) {
+    const n = Math.min(o.page, state.pdf.numPages);
+    const page = await state.pdf.getPage(n);
+    const warnings = [];
+    if (state.pdf.numPages > 1) warnings.push('PDF содержит ' + state.pdf.numPages + ' стр., обработана страница ' + n + '.');
+    if (o.pdfMode !== 'raster') {
+      const contours = await C.readPdfVectors(page, pdfjsLib.OPS, o.toleranceMm);
+      if (contours.length || o.pdfMode === 'vector') {
+        const tc = await page.getTextContent();
+        if (tc.items.some(it => it.str && it.str.trim())) warnings.push('Текст в PDF пропущен. Переведите его в кривые, если он нужен для резки.');
+        if (!contours.length) warnings.push('В PDF не найдено векторных контуров.');
+        return { contours, warnings };
+      }
+      warnings.push('Векторов в PDF нет — страница трассирована как картинка.');
+    }
+    const dpi = o.dpi || 300;
+    let vp = page.getViewport({ scale: dpi / 72 });
+    let scale = dpi / 72;
+    if (vp.width * vp.height > MAX_PIXELS) { scale *= Math.sqrt(MAX_PIXELS / (vp.width * vp.height)); vp = page.getViewport({ scale }); }
+    const cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+    const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+    await page.render({ canvasContext: ctx, viewport: vp }).promise;
+    const r = C.traceGray(grayFromCanvas(cv), cv.width, cv.height, {
+      pxToMm: 25.4 / (scale * 72), threshold: o.threshold, invert: o.invert, blur: o.blur,
+      smooth: o.smooth, toleranceMm: o.toleranceMm, minAreaMm2: o.minAreaMm2
+    });
+    r.warnings = warnings.concat(r.warnings);
+    return r;
+  }
+
+  // ---------- render
+  const fmt = (v, d) => v.toLocaleString('ru-RU', { maximumFractionDigits: d, minimumFractionDigits: 0 });
+  function render(res) {
+    const s = res.stats;
+    $('result').classList.remove('hidden');
+    $('sSize').textContent = fmt(s.width, 1) + ' × ' + fmt(s.height, 1);
+    $('sCount').textContent = s.contours + (s.open ? ' (' + s.open + ' откр.)' : '');
+    $('sLen').textContent = fmt(s.cutLength / 1000, 2);
+    $('sVert').textContent = fmt(s.vertices, 0);
+    $('warns').innerHTML = '';
+    for (const w of res.warnings) { const d = document.createElement('div'); d.className = 'warn'; d.textContent = w; $('warns').appendChild(d); }
+    $('download').disabled = !res.contours.length;
+    const [x0, y0, x1, y1] = C.bbox(res.contours);
+    const w = Math.max(x1 - x0, 1e-6), h = Math.max(y1 - y0, 1e-6), pad = Math.max(w, h) * 0.04;
+    const box = $('preview').getBoundingClientRect();
+    const sw = Math.max(w + 2 * pad, (h + 2 * pad) * box.width / Math.max(box.height, 1)) / Math.max(box.width, 1) * 1.3;
+    const parts = [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0 - pad} ${-(y1 + pad)} ${w + 2 * pad} ${h + 2 * pad}" preserveAspectRatio="xMidYMid meet">`];
+    for (const c of res.contours) {
+      const pts = c.pts.map(p => p[0].toFixed(3) + ',' + (-p[1]).toFixed(3)).join(' ');
+      parts.push(`<${c.closed ? 'polygon' : 'polyline'} points="${pts}" fill="none" stroke="var(--${c.closed ? 'cut' : 'open'})" stroke-width="${sw.toFixed(4)}" stroke-linejoin="round"/>`);
+    }
+    parts.push('</svg>');
+    const old = $('preview').querySelector('svg'); if (old) old.remove();
+    $('preview').insertAdjacentHTML('beforeend', parts.join(''));
+  }
+
+  function showError(msg) { $('error').textContent = msg; $('error').classList.toggle('hidden', !msg); }
+  window.addEventListener('resize', () => { if (state.result) render(state.result); });
+})();
+</script>
+</body>
+</html>
