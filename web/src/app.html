@@ -151,9 +151,10 @@ input[type=checkbox] { accent-color: var(--accent); }
         <div class="preview" id="preview"><div class="busy hidden" id="busy">обработка…</div></div>
         <div class="side">
           <button class="btn" id="download" disabled>⬇ Скачать DXF</button>
+          <select id="dxfVer" aria-label="Версия DXF"><option value="R2000" selected>DXF 2000 (AC1015), рекомендуется</option><option value="R12">DXF R12, для старых станков</option></select>
           <div class="legend"><span><i style="background:var(--cut)"></i>замкнутый</span><span><i style="background:var(--open)"></i>незамкнутый</span></div>
           <div class="thumb hidden" id="thumbBox"><img id="thumb" alt="Исходник"><div class="k">Исходник</div></div>
-          <div class="note">DXF R12 (AC1009): миллиметры, слой CUT, полилинии. Открывается в AutoCAD, КОМПАС, LightBurn, RDWorks, CorelDRAW, Inkscape.</div>
+          <div class="note">Миллиметры, слой CUT, полилинии. Открывается в AutoCAD, КОМПАС, LightBurn, RDWorks, CorelDRAW, Inkscape.</div>
         </div>
       </div>
     </div>
@@ -162,6 +163,7 @@ input[type=checkbox] { accent-color: var(--accent); }
 
 <script>/*__PDFJS__*/</script>
 <script type="text/plain" id="pdfWorkerSrc">/*__PDFJS_WORKER__*/</script>
+<script>window.CUT2DXF_R2000 = /*__R2000__*/;</script>
 <script>/*__CORE__*/</script>
 <script>
 (function () {
@@ -215,7 +217,8 @@ input[type=checkbox] { accent-color: var(--accent); }
 
   $('download').onclick = () => {
     if (!state.result) return;
-    const blob = new Blob([C.writeDxf(state.result.contours)], { type: 'application/dxf' });
+    const text = $('dxfVer').value === 'R12' ? C.writeDxf(state.result.contours) : C.writeDxf2000(state.result.contours, window.CUT2DXF_R2000);
+    const blob = new Blob([text], { type: 'application/dxf' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = state.file.name.replace(/\.[^.]+$/, '') + '.dxf';
